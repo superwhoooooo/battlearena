@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Battle Arena - 2D Combat Game</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #1a1a2e;
+            color: #eee;
+            font-family: 'Courier New', monospace;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        #gameContainer {
+            text-align: center;
+            position: relative;
+        }
+
+        #gameCanvas {
+            border: 3px solid #16213e;
+            background: linear-gradient(45deg, #0f3460 0%, #16213e 50%, #0f3460 100%);
+            box-shadow: 0 0 30px rgba(102, 252, 241, 0.3);
+        }
+
+        #ui {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            z-index: 10;
+            background: rgba(0,0,0,0.7);
+            padding: 15px;
+            border-radius: 8px;
+            border: 2px solid #66fcf1;
+        }
+
+        #weaponSelect {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            z-index: 10;
+            background: rgba(0,0,0,0.7);
+            padding: 15px;
+            border-radius: 8px;
+            border: 2px solid #66fcf1;
+        }
+
+        .weapon-btn {
+            display: block;
+            margin: 5px 0;
+            padding: 8px 15px;
+            background: #45a29e;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-family: inherit;
+            transition: all 0.2s;
+        }
+
+        .weapon-btn:hover {
+            background: #66fcf1;
+            transform: scale(1.05);
+        }
+
+        .weapon-btn.active {
+            background: #c5c6c7;
+            color: #1a1a2e;
+        }
+
+        #gameOver {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.9);
+            padding: 30px;
+            border-radius: 15px;
+            border: 3px solid #66fcf1;
+            display: none;
+            z-index: 20;
+        }
+
+        #startScreen {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.9);
+            padding: 30px;
+            border-radius: 15px;
+            border: 3px solid #66fcf1;
+            z-index: 20;
+            text-align: center;
+        }
+
+        .btn {
+            padding: 12px 25px;
+            background: #45a29e;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 16px;
+            margin: 10px;
+            transition: all 0.2s;
+        }
+
+        .btn:hover {
+            background: #66fcf1;
+            transform: scale(1.05);
+        }
+
+        h1 {
+            color: #66fcf1;
+            text-shadow: 0 0 10px rgba(102, 252, 241, 0.5);
+            margin-bottom: 20px;
+        }
+
+        .controls {
+            margin-top: 20px;
+            font-size: 14px;
+            color: #c5c6c7;
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <div id="startScreen">
+            <h1>⚔️ BATTLE ARENA ⚔️</h1>
+            <p>Fight waves of enemies with magical weapons!</p>
+            <div class="controls">
+                <strong>Controls:</strong><br>
+                WASD / Arrow Keys - Move<br>
+                Mouse - Aim & Attack<br>
+                1,2,3 - Switch Weapons
+            </div>
+            <button class="btn" onclick="game.start()">START BATTLE</button>
+        </div>
+
+        <div id="ui">
+            <div>Health: <span id="health">100</span></div>
+            <div>Score: <span id="score">0</span></div>
+            <div>Wave: <span id="wave">1</span></div>
+            <div>Enemies: <span id="enemyCount">0</span></div>
+        </div>
+
+        <div id="weaponSelect">
+            <div style="margin-bottom: 10px; color: #66fcf1;">Weapons:</div>
+            <button class="weapon-btn active" onclick="game.selectWeapon(0)">[1] ⚔️ Sword</button>
+            <button class="weapon-btn" onclick="game.selectWeapon(1)">[2] 🏹 Frost Bow</button>
+            <button class="weapon-btn" onclick="game.selectWeapon(2)">[3] 🔮 Fire Staff</button>
+        </div>
+
+        <div id="gameOver">
+            <h2 style="color: #ff6b6b;">Game Over!</h2>
+            <p>Final Score: <span id="finalScore">0</span></p>
+            <p>Waves Survived: <span id="finalWave">0</span></p>
+            <button class="btn" onclick="game.restart()">Play Again</button>
+        </div>
+
+        <canvas id="gameCanvas" width="1000" height="600"></canvas>
+    </div>
+
+    <script src="game.js"></script>
+</body>
+</html>
