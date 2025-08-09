@@ -648,6 +648,11 @@ class Enemy {
         this.burning = 0;
         this.animationTime = 0;
         this.hurtFlash = 0;
+        this.facing = 0; // Angle the enemy is facing
+        this.lastX = x;
+        this.lastY = y;
+        this.bodyScale = 1;
+        this.shadowOffset = 3;
     }
     
     update(player) {
@@ -656,6 +661,10 @@ class Enemy {
         if (this.hurtFlash > 0) {
             this.hurtFlash--;
         }
+        
+        // Store previous position for facing calculation
+        this.lastX = this.x;
+        this.lastY = this.y;
         
         if (this.frozen > 0) {
             this.frozen--;
@@ -675,7 +684,14 @@ class Enemy {
         if (distance > 0) {
             this.x += (dx / distance) * this.speed;
             this.y += (dy / distance) * this.speed;
+            
+            // Update facing direction
+            this.facing = Math.atan2(dy, dx);
         }
+        
+        // Calculate movement-based scaling
+        const movementSpeed = Math.sqrt((this.x - this.lastX) ** 2 + (this.y - this.lastY) ** 2);
+        this.bodyScale = 1 + movementSpeed * 0.1;
     }
     
     takeDamage(amount) {
@@ -693,6 +709,9 @@ class Enemy {
     
     render(ctx) {
         ctx.save();
+        
+        // Render shadow first
+        this.renderShadow(ctx);
         
         // Hurt flash effect
         if (this.hurtFlash > 0) {
@@ -714,6 +733,22 @@ class Enemy {
         this.renderBody(ctx);
         this.renderHealthBar(ctx);
         
+        ctx.restore();
+    }
+    
+    renderShadow(ctx) {
+        ctx.save();
+        ctx.globalAlpha = 0.3;
+        ctx.fillStyle = '#000';
+        ctx.beginPath();
+        ctx.ellipse(
+            this.x + this.shadowOffset, 
+            this.y + this.shadowOffset, 
+            this.radius * 0.8, 
+            this.radius * 0.4, 
+            0, 0, Math.PI * 2
+        );
+        ctx.fill();
         ctx.restore();
     }
     
@@ -774,63 +809,216 @@ class Goblin extends Enemy {
     
     renderBody(ctx) {
         const currentY = this.y + this.bounceOffset;
+        const scaledRadius = this.radius * this.bodyScale;
         
-        // Goblin body (main circle)
+        ctx.save();
+        ctx.translate(this.x, currentY);
+        ctx.rotate(this.facing * 0.3); // Slight body rotation based on facing
+        
+        // Goblin body layers - torso
+        const bodyGradient = ctx.createRadialGradient(0, 0, 0, 0, 0, scaledRadius);
+        bodyGradient.addColorStop(0, this.frozen > 0 ? '#74c0fc' : this.burning > 0 ? '#ff6b6b' : '#4ade80');
+        bodyGradient.addColorStop(0.7, this.frozen > 0 ? '#0ea5e9' : this.burning > 0 ? '#dc2626' : '#2d8f47');
+        bodyGradient.addColorStop(1, this.frozen > 0 ? '#075985' : this.burning > 0 ? '#991b1b' : '#1a5a2e');
+        
+        ctx.fillStyle = bodyGradient;
         ctx.beginPath();
-        ctx.arc(this.x, currentY, this.radius, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, scaledRadius, scaledRadius * 0.8, 0, 0, Math.PI * 2);
         ctx.fill();
         
-        // Goblin ears (pointed triangles)
-        ctx.fillStyle = this.frozen > 0 ? '#74c0fc' : this.burning > 0 ? '#ff6b6b' : '#2d8f47';
+        // Body stripes/markings
+        ctx.strokeStyle = this.frozen > 0 ? '#0284c7' : this.burning > 0 ? '#b91c1c' : '#15803d';
+        ctx.lineWidth = 1;
+        for (let i = 0; i < 3; i++) {
+            const y = -scaledRadius * 0.4 + i * scaledRadius * 0.3;
+            ctx.beginPath();
+            ctx.moveTo(-scaledRadius * 0.6, y);
+            ctx.lineTo(scaledRadius * 0.6, y);
+            ctx.stroke();
+        }
+        
+        ctx.restore();
+        
+        // Goblin head (slightly offset)
+        const headY = currentY - scaledRadius * 0.3;
+        const headRadius = scaledRadius * 0.7;
+        
+        // Head gradient
+        const headGradient = ctx.createRadialGradient(this.x, headY, 0, this.x, headY, headRadius);
+        headGradient.addColorStop(0, this.frozen > 0 ? '#93c5fd' : this.burning > 0 ? '#fca5a5' : '#86efac');
+        headGradient.addColorStop(1, this.frozen > 0 ? '#3b82f6' : this.burning > 0 ? '#ef4444' : '#22c55e');
+        
+        ctx.fillStyle = headGradient;
         ctx.beginPath();
-        ctx.moveTo(this.x - this.radius * 0.7, currentY - this.radius * 0.5);
-        ctx.lineTo(this.x - this.radius * 1.2, currentY - this.radius * 0.9);
-        ctx.lineTo(this.x - this.radius * 0.4, currentY - this.radius * 0.8);
+        ctx.arc(this.x, headY, headRadius, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Large pointed ears with inner detail
+        ctx.fillStyle = this.frozen > 0 ? '#60a5fa' : this.burning > 0 ? '#f87171' : '#16a34a';
+        
+        // Left ear
+        ctx.beginPath();
+        ctx.moveTo(this.x - headRadius * 0.8, headY - headRadius * 0.3);
+        ctx.lineTo(this.x - headRadius * 1.4, headY - headRadius * 1.1);
+        ctx.lineTo(this.x - headRadius * 0.3, headY - headRadius * 0.6);
         ctx.closePath();
         ctx.fill();
         
+        // Left ear inner
+        ctx.fillStyle = this.frozen > 0 ? '#3b82f6' : this.burning > 0 ? '#dc2626' : '#15803d';
         ctx.beginPath();
-        ctx.moveTo(this.x + this.radius * 0.7, currentY - this.radius * 0.5);
-        ctx.lineTo(this.x + this.radius * 1.2, currentY - this.radius * 0.9);
-        ctx.lineTo(this.x + this.radius * 0.4, currentY - this.radius * 0.8);
+        ctx.moveTo(this.x - headRadius * 0.7, headY - headRadius * 0.4);
+        ctx.lineTo(this.x - headRadius * 1.1, headY - headRadius * 0.9);
+        ctx.lineTo(this.x - headRadius * 0.5, headY - headRadius * 0.6);
         ctx.closePath();
         ctx.fill();
         
-        // Goblin eyes (glowing red dots)
-        ctx.fillStyle = '#ff4444';
+        // Right ear
+        ctx.fillStyle = this.frozen > 0 ? '#60a5fa' : this.burning > 0 ? '#f87171' : '#16a34a';
+        ctx.beginPath();
+        ctx.moveTo(this.x + headRadius * 0.8, headY - headRadius * 0.3);
+        ctx.lineTo(this.x + headRadius * 1.4, headY - headRadius * 1.1);
+        ctx.lineTo(this.x + headRadius * 0.3, headY - headRadius * 0.6);
+        ctx.closePath();
+        ctx.fill();
+        
+        // Right ear inner
+        ctx.fillStyle = this.frozen > 0 ? '#3b82f6' : this.burning > 0 ? '#dc2626' : '#15803d';
+        ctx.beginPath();
+        ctx.moveTo(this.x + headRadius * 0.7, headY - headRadius * 0.4);
+        ctx.lineTo(this.x + headRadius * 1.1, headY - headRadius * 0.9);
+        ctx.lineTo(this.x + headRadius * 0.5, headY - headRadius * 0.6);
+        ctx.closePath();
+        ctx.fill();
+        
+        // Glowing eyes with pupils
+        const eyeGlow = ctx.createRadialGradient(this.x - headRadius * 0.3, headY - headRadius * 0.2, 0, this.x - headRadius * 0.3, headY - headRadius * 0.2, 4);
+        eyeGlow.addColorStop(0, '#ffffff');
+        eyeGlow.addColorStop(0.3, '#ff4444');
+        eyeGlow.addColorStop(1, '#cc0000');
+        
+        ctx.fillStyle = eyeGlow;
         ctx.shadowColor = '#ff4444';
-        ctx.shadowBlur = 5;
+        ctx.shadowBlur = 8;
         ctx.beginPath();
-        ctx.arc(this.x - this.radius * 0.3, currentY - this.radius * 0.2, 2, 0, Math.PI * 2);
+        ctx.arc(this.x - headRadius * 0.3, headY - headRadius * 0.2, 3, 0, Math.PI * 2);
         ctx.fill();
         
         ctx.beginPath();
-        ctx.arc(this.x + this.radius * 0.3, currentY - this.radius * 0.2, 2, 0, Math.PI * 2);
+        ctx.arc(this.x + headRadius * 0.3, headY - headRadius * 0.2, 3, 0, Math.PI * 2);
         ctx.fill();
         
-        // Goblin mouth (jagged line)
-        ctx.strokeStyle = '#1a5a2e';
+        // Eye pupils that track movement
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#000';
+        const pupilOffset = Math.sin(this.animationTime * 0.1) * 0.5;
+        ctx.beginPath();
+        ctx.arc(this.x - headRadius * 0.3 + pupilOffset, headY - headRadius * 0.2, 1, 0, Math.PI * 2);
+        ctx.fill();
+        
+        ctx.beginPath();
+        ctx.arc(this.x + headRadius * 0.3 + pupilOffset, headY - headRadius * 0.2, 1, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Snarling mouth with visible teeth
+        ctx.strokeStyle = '#0f172a';
         ctx.lineWidth = 2;
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(this.x - this.radius * 0.2, currentY + this.radius * 0.3);
-        ctx.lineTo(this.x, currentY + this.radius * 0.4);
-        ctx.lineTo(this.x + this.radius * 0.2, currentY + this.radius * 0.3);
+        ctx.arc(this.x, headY + headRadius * 0.3, headRadius * 0.25, 0.2, Math.PI - 0.2);
         ctx.stroke();
         
-        // Small claws/hands extending from body
-        if (Math.sin(this.animationTime * 0.15) > 0) {
-            ctx.strokeStyle = '#2d8f47';
-            ctx.lineWidth = 3;
+        // Sharp teeth
+        ctx.fillStyle = '#fef3c7';
+        ctx.shadowColor = '#ffffff';
+        ctx.shadowBlur = 2;
+        for (let i = 0; i < 4; i++) {
+            const toothX = this.x - headRadius * 0.15 + (i * headRadius * 0.1);
+            const toothY = headY + headRadius * 0.35;
             ctx.beginPath();
-            ctx.moveTo(this.x - this.radius, currentY);
-            ctx.lineTo(this.x - this.radius * 1.3, currentY - 3);
+            ctx.moveTo(toothX, toothY);
+            ctx.lineTo(toothX - 2, toothY + 4);
+            ctx.lineTo(toothX + 2, toothY + 4);
+            ctx.closePath();
+            ctx.fill();
+        }
+        
+        // Animated claws based on facing direction
+        ctx.shadowBlur = 0;
+        const armLength = scaledRadius * 1.2;
+        const armAngle = Math.sin(this.animationTime * 0.15) * 0.3;
+        
+        // Left claw
+        ctx.save();
+        ctx.translate(this.x - scaledRadius * 0.7, currentY);
+        ctx.rotate(this.facing * 0.5 + armAngle);
+        
+        ctx.strokeStyle = this.frozen > 0 ? '#0ea5e9' : this.burning > 0 ? '#dc2626' : '#15803d';
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(armLength, 0);
+        ctx.stroke();
+        
+        // Claw fingers
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 3; i++) {
+            const fingerAngle = -0.3 + i * 0.3;
+            ctx.beginPath();
+            ctx.moveTo(armLength, 0);
+            ctx.lineTo(armLength + 6 * Math.cos(fingerAngle), 6 * Math.sin(fingerAngle));
             ctx.stroke();
+        }
+        ctx.restore();
+        
+        // Right claw
+        ctx.save();
+        ctx.translate(this.x + scaledRadius * 0.7, currentY);
+        ctx.rotate(this.facing * 0.5 - armAngle);
+        
+        ctx.strokeStyle = this.frozen > 0 ? '#0ea5e9' : this.burning > 0 ? '#dc2626' : '#15803d';
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(armLength, 0);
+        ctx.stroke();
+        
+        // Claw fingers
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 3; i++) {
+            const fingerAngle = -0.3 + i * 0.3;
+            ctx.beginPath();
+            ctx.moveTo(armLength, 0);
+            ctx.lineTo(armLength + 6 * Math.cos(fingerAngle), 6 * Math.sin(fingerAngle));
+            ctx.stroke();
+        }
+        ctx.restore();
+        
+        // Weapon - crude dagger
+        if (Math.sin(this.animationTime * 0.2) > 0.3) {
+            ctx.save();
+            ctx.translate(this.x + scaledRadius * 0.7, currentY);
+            ctx.rotate(this.facing + Math.PI / 4);
             
+            // Dagger blade
+            ctx.fillStyle = '#94a3b8';
+            ctx.shadowColor = '#ffffff';
+            ctx.shadowBlur = 3;
             ctx.beginPath();
-            ctx.moveTo(this.x + this.radius, currentY);
-            ctx.lineTo(this.x + this.radius * 1.3, currentY - 3);
-            ctx.stroke();
+            ctx.moveTo(armLength + 8, -2);
+            ctx.lineTo(armLength + 18, 0);
+            ctx.lineTo(armLength + 8, 2);
+            ctx.closePath();
+            ctx.fill();
+            
+            // Dagger handle
+            ctx.fillStyle = '#78716c';
+            ctx.shadowBlur = 0;
+            ctx.fillRect(armLength + 2, -1.5, 6, 3);
+            
+            ctx.restore();
         }
     }
 }
@@ -897,124 +1085,348 @@ class Demon extends Enemy {
     }
     
     renderBody(ctx) {
-        const scaledRadius = this.radius * this.breatheScale;
+        const scaledRadius = this.radius * this.breatheScale * this.bodyScale;
         
-        // Charging visual effect
+        // Charging visual effect aura
         if (this.isCharging) {
             ctx.save();
             ctx.globalAlpha = 0.6;
             ctx.fillStyle = '#dc2626';
             ctx.shadowColor = '#dc2626';
-            ctx.shadowBlur = 20;
+            ctx.shadowBlur = 25;
             ctx.beginPath();
-            ctx.arc(this.x, this.y, scaledRadius + 5, 0, Math.PI * 2);
+            ctx.arc(this.x, this.y, scaledRadius + 8, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
         }
         
-        // Demon body (main circle with breathing effect)
+        // Demon torso with muscular definition
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.facing * 0.2);
+        
+        // Main body gradient
+        const bodyGradient = ctx.createRadialGradient(0, 0, 0, 0, 0, scaledRadius);
+        bodyGradient.addColorStop(0, this.frozen > 0 ? '#a5b4fc' : this.burning > 0 ? '#fca5a5' : '#c084fc');
+        bodyGradient.addColorStop(0.6, this.frozen > 0 ? '#6366f1' : this.burning > 0 ? '#ef4444' : '#a855f7');
+        bodyGradient.addColorStop(1, this.frozen > 0 ? '#312e81' : this.burning > 0 ? '#7f1d1d' : '#581c87');
+        
+        ctx.fillStyle = bodyGradient;
         ctx.beginPath();
-        ctx.arc(this.x, this.y, scaledRadius, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, scaledRadius, scaledRadius * 1.2, 0, 0, Math.PI * 2);
         ctx.fill();
         
-        // Demon horns (curved lines)
-        ctx.strokeStyle = this.frozen > 0 ? '#74c0fc' : this.burning > 0 ? '#ff6b6b' : '#6b21a8';
-        ctx.lineWidth = 4;
+        // Muscle definition lines
+        ctx.strokeStyle = this.frozen > 0 ? '#4338ca' : this.burning > 0 ? '#dc2626' : '#7c3aed';
+        ctx.lineWidth = 2;
         ctx.lineCap = 'round';
         
-        // Left horn
+        // Chest muscles
         ctx.beginPath();
-        ctx.moveTo(this.x - scaledRadius * 0.5, this.y - scaledRadius * 0.8);
-        ctx.quadraticCurveTo(
-            this.x - scaledRadius * 0.8, this.y - scaledRadius * 1.3,
-            this.x - scaledRadius * 0.6, this.y - scaledRadius * 1.5
-        );
+        ctx.arc(-scaledRadius * 0.3, -scaledRadius * 0.4, scaledRadius * 0.3, 0, Math.PI);
         ctx.stroke();
+        
+        ctx.beginPath();
+        ctx.arc(scaledRadius * 0.3, -scaledRadius * 0.4, scaledRadius * 0.3, 0, Math.PI);
+        ctx.stroke();
+        
+        // Abs
+        for (let i = 0; i < 3; i++) {
+            const y = -scaledRadius * 0.2 + i * scaledRadius * 0.3;
+            ctx.beginPath();
+            ctx.moveTo(-scaledRadius * 0.3, y);
+            ctx.lineTo(scaledRadius * 0.3, y);
+            ctx.stroke();
+        }
+        
+        ctx.restore();
+        
+        // Demon head with detailed features
+        const headY = this.y - scaledRadius * 0.6;
+        const headRadius = scaledRadius * 0.6;
+        
+        // Head gradient
+        const headGradient = ctx.createRadialGradient(this.x, headY, 0, this.x, headY, headRadius);
+        headGradient.addColorStop(0, this.frozen > 0 ? '#c7d2fe' : this.burning > 0 ? '#fecaca' : '#ddd6fe');
+        headGradient.addColorStop(1, this.frozen > 0 ? '#4f46e5' : this.burning > 0 ? '#dc2626' : '#7c3aed');
+        
+        ctx.fillStyle = headGradient;
+        ctx.beginPath();
+        ctx.ellipse(this.x, headY, headRadius, headRadius * 0.9, 0, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Large curved horns with segments
+        ctx.strokeStyle = this.frozen > 0 ? '#1e40af' : this.burning > 0 ? '#991b1b' : '#4c1d95';
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        
+        // Left horn with spiral texture
+        ctx.save();
+        ctx.translate(this.x - headRadius * 0.4, headY - headRadius * 0.7);
+        ctx.rotate(-0.3);
+        
+        const hornLength = scaledRadius * 1.2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(-hornLength * 0.3, -hornLength * 0.7, -hornLength * 0.2, -hornLength);
+        ctx.stroke();
+        
+        // Horn ridges
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 4; i++) {
+            const t = i / 3;
+            const x = -t * hornLength * 0.3;
+            const y = -t * hornLength * 0.7;
+            ctx.beginPath();
+            ctx.arc(x, y, 2, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        ctx.restore();
         
         // Right horn
+        ctx.save();
+        ctx.translate(this.x + headRadius * 0.4, headY - headRadius * 0.7);
+        ctx.rotate(0.3);
+        
+        ctx.lineWidth = 6;
         ctx.beginPath();
-        ctx.moveTo(this.x + scaledRadius * 0.5, this.y - scaledRadius * 0.8);
-        ctx.quadraticCurveTo(
-            this.x + scaledRadius * 0.8, this.y - scaledRadius * 1.3,
-            this.x + scaledRadius * 0.6, this.y - scaledRadius * 1.5
-        );
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(hornLength * 0.3, -hornLength * 0.7, hornLength * 0.2, -hornLength);
         ctx.stroke();
         
-        // Demon eyes (glowing with pupils)
-        ctx.fillStyle = '#ff1a1a';
+        // Horn ridges
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 4; i++) {
+            const t = i / 3;
+            const x = t * hornLength * 0.3;
+            const y = -t * hornLength * 0.7;
+            ctx.beginPath();
+            ctx.arc(x, y, 2, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        ctx.restore();
+        
+        // Demon eyes with fire effect
+        const eyeGlow = ctx.createRadialGradient(this.x - headRadius * 0.3, headY, 0, this.x - headRadius * 0.3, headY, 6);
+        eyeGlow.addColorStop(0, '#ffffff');
+        eyeGlow.addColorStop(0.2, '#ffff00');
+        eyeGlow.addColorStop(0.5, '#ff4444');
+        eyeGlow.addColorStop(1, '#cc0000');
+        
+        ctx.fillStyle = eyeGlow;
         ctx.shadowColor = '#ff1a1a';
-        ctx.shadowBlur = 8;
+        ctx.shadowBlur = 12;
         
         // Left eye
         ctx.beginPath();
-        ctx.arc(this.x - scaledRadius * 0.3, this.y - scaledRadius * 0.2, 4, 0, Math.PI * 2);
+        ctx.ellipse(this.x - headRadius * 0.3, headY, 5, 4, 0, 0, Math.PI * 2);
         ctx.fill();
         
         // Right eye
         ctx.beginPath();
-        ctx.arc(this.x + scaledRadius * 0.3, this.y - scaledRadius * 0.2, 4, 0, Math.PI * 2);
+        ctx.ellipse(this.x + headRadius * 0.3, headY, 5, 4, 0, 0, Math.PI * 2);
         ctx.fill();
         
-        // Eye pupils
-        ctx.fillStyle = '#000';
-        ctx.shadowBlur = 0;
-        ctx.beginPath();
-        ctx.arc(this.x - scaledRadius * 0.3, this.y - scaledRadius * 0.2, 1.5, 0, Math.PI * 2);
-        ctx.fill();
-        
-        ctx.beginPath();
-        ctx.arc(this.x + scaledRadius * 0.3, this.y - scaledRadius * 0.2, 1.5, 0, Math.PI * 2);
-        ctx.fill();
-        
-        // Demon mouth (fanged opening)
-        ctx.strokeStyle = '#4c1d95';
+        // Menacing eyebrows
+        ctx.strokeStyle = this.frozen > 0 ? '#1e40af' : this.burning > 0 ? '#991b1b' : '#4c1d95';
         ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        
+        // Left eyebrow
         ctx.beginPath();
-        ctx.arc(this.x, this.y + scaledRadius * 0.2, scaledRadius * 0.3, 0, Math.PI);
+        ctx.moveTo(this.x - headRadius * 0.5, headY - headRadius * 0.3);
+        ctx.lineTo(this.x - headRadius * 0.1, headY - headRadius * 0.4);
         ctx.stroke();
         
-        // Fangs
+        // Right eyebrow
+        ctx.beginPath();
+        ctx.moveTo(this.x + headRadius * 0.5, headY - headRadius * 0.3);
+        ctx.lineTo(this.x + headRadius * 0.1, headY - headRadius * 0.4);
+        ctx.stroke();
+        
+        // Vertical eye pupils with flame effect
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#000';
+        ctx.beginPath();
+        ctx.ellipse(this.x - headRadius * 0.3, headY, 1, 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+        
+        ctx.beginPath();
+        ctx.ellipse(this.x + headRadius * 0.3, headY, 1, 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Demon mouth with more detail
+        const mouthY = headY + headRadius * 0.4;
+        
+        // Mouth opening
+        ctx.fillStyle = '#000';
+        ctx.shadowColor = '#ff0000';
+        ctx.shadowBlur = 5;
+        ctx.beginPath();
+        ctx.ellipse(this.x, mouthY, headRadius * 0.4, headRadius * 0.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Large prominent fangs
         ctx.fillStyle = '#ffffff';
         ctx.shadowColor = '#ffffff';
-        ctx.shadowBlur = 3;
+        ctx.shadowBlur = 4;
         
-        // Left fang
+        // Left main fang
         ctx.beginPath();
-        ctx.moveTo(this.x - scaledRadius * 0.15, this.y + scaledRadius * 0.2);
-        ctx.lineTo(this.x - scaledRadius * 0.1, this.y + scaledRadius * 0.4);
-        ctx.lineTo(this.x - scaledRadius * 0.05, this.y + scaledRadius * 0.25);
+        ctx.moveTo(this.x - headRadius * 0.2, mouthY - headRadius * 0.1);
+        ctx.lineTo(this.x - headRadius * 0.15, mouthY + headRadius * 0.3);
+        ctx.lineTo(this.x - headRadius * 0.05, mouthY + headRadius * 0.1);
         ctx.closePath();
         ctx.fill();
         
-        // Right fang
+        // Right main fang
         ctx.beginPath();
-        ctx.moveTo(this.x + scaledRadius * 0.15, this.y + scaledRadius * 0.2);
-        ctx.lineTo(this.x + scaledRadius * 0.1, this.y + scaledRadius * 0.4);
-        ctx.lineTo(this.x + scaledRadius * 0.05, this.y + scaledRadius * 0.25);
+        ctx.moveTo(this.x + headRadius * 0.2, mouthY - headRadius * 0.1);
+        ctx.lineTo(this.x + headRadius * 0.15, mouthY + headRadius * 0.3);
+        ctx.lineTo(this.x + headRadius * 0.05, mouthY + headRadius * 0.1);
         ctx.closePath();
         ctx.fill();
         
-        // Render smoke particles
+        // Smaller side teeth
+        ctx.shadowBlur = 2;
+        for (let i = 0; i < 2; i++) {
+            const side = i === 0 ? -1 : 1;
+            const toothX = this.x + side * headRadius * 0.35;
+            const toothY = mouthY;
+            
+            ctx.beginPath();
+            ctx.moveTo(toothX, toothY);
+            ctx.lineTo(toothX - side * 3, toothY + 6);
+            ctx.lineTo(toothX + side * 3, toothY + 4);
+            ctx.closePath();
+            ctx.fill();
+        }
+        
+        // Powerful clawed arms
+        ctx.shadowBlur = 0;
+        const armLength = scaledRadius * 1.5;
+        const armThickness = 8;
+        
+        // Left arm
+        ctx.save();
+        ctx.translate(this.x - scaledRadius * 0.8, this.y + scaledRadius * 0.2);
+        ctx.rotate(this.facing * 0.7 + Math.sin(this.animationTime * 0.1) * 0.2);
+        
+        // Arm muscles
+        const armGradient = ctx.createLinearGradient(0, 0, armLength, 0);
+        armGradient.addColorStop(0, this.frozen > 0 ? '#6366f1' : this.burning > 0 ? '#ef4444' : '#a855f7');
+        armGradient.addColorStop(1, this.frozen > 0 ? '#312e81' : this.burning > 0 ? '#7f1d1d' : '#581c87');
+        
+        ctx.fillStyle = armGradient;
+        ctx.beginPath();
+        ctx.ellipse(armLength * 0.5, 0, armLength * 0.5, armThickness, 0, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Massive claws
+        ctx.strokeStyle = this.frozen > 0 ? '#1e3a8a' : this.burning > 0 ? '#7f1d1d' : '#4c1d95';
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        
+        for (let i = 0; i < 4; i++) {
+            const clawAngle = -0.4 + i * 0.27;
+            const clawLength = 15 + i * 2;
+            ctx.beginPath();
+            ctx.moveTo(armLength, 0);
+            ctx.lineTo(
+                armLength + clawLength * Math.cos(clawAngle),
+                clawLength * Math.sin(clawAngle)
+            );
+            ctx.stroke();
+        }
+        ctx.restore();
+        
+        // Right arm (holding weapon)
+        ctx.save();
+        ctx.translate(this.x + scaledRadius * 0.8, this.y + scaledRadius * 0.2);
+        ctx.rotate(this.facing * 0.7 - Math.sin(this.animationTime * 0.1) * 0.2);
+        
+        // Arm
+        ctx.fillStyle = armGradient;
+        ctx.beginPath();
+        ctx.ellipse(armLength * 0.5, 0, armLength * 0.5, armThickness, 0, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Demon weapon - flaming mace
+        const weaponLength = armLength * 0.8;
+        
+        // Weapon handle
+        ctx.fillStyle = '#44403c';
+        ctx.fillRect(armLength - 5, -3, weaponLength, 6);
+        
+        // Weapon head with spikes
+        ctx.fillStyle = '#78716c';
+        ctx.shadowColor = '#ff4444';
+        ctx.shadowBlur = 8;
+        ctx.beginPath();
+        ctx.arc(armLength + weaponLength - 10, 0, 8, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Spikes on mace head
+        ctx.strokeStyle = '#525252';
+        ctx.lineWidth = 3;
+        for (let i = 0; i < 6; i++) {
+            const spikeAngle = (Math.PI * 2 * i) / 6;
+            ctx.beginPath();
+            ctx.moveTo(armLength + weaponLength - 10, 0);
+            ctx.lineTo(
+                armLength + weaponLength - 10 + 8 * Math.cos(spikeAngle),
+                8 * Math.sin(spikeAngle)
+            );
+            ctx.stroke();
+        }
+        
+        // Fire effect on weapon
+        if (Math.sin(this.animationTime * 0.3) > 0) {
+            ctx.fillStyle = '#ff6b00';
+            ctx.shadowColor = '#ff0000';
+            ctx.shadowBlur = 12;
+            for (let i = 0; i < 3; i++) {
+                const flameX = armLength + weaponLength - 15 + Math.random() * 10;
+                const flameY = (Math.random() - 0.5) * 16;
+                ctx.beginPath();
+                ctx.arc(flameX, flameY, 2 + Math.random() * 3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+        
+        ctx.restore();
+        
+        // Render enhanced smoke particles
         this.smokeParticles.forEach(particle => {
             const alpha = particle.life / particle.maxLife;
             ctx.save();
-            ctx.globalAlpha = alpha * 0.6;
-            ctx.fillStyle = '#666';
+            ctx.globalAlpha = alpha * 0.7;
+            
+            // Gradient smoke particles
+            const smokeGradient = ctx.createRadialGradient(particle.x, particle.y, 0, particle.x, particle.y, 4);
+            smokeGradient.addColorStop(0, '#666');
+            smokeGradient.addColorStop(0.5, '#333');
+            smokeGradient.addColorStop(1, 'rgba(0,0,0,0)');
+            
+            ctx.fillStyle = smokeGradient;
             ctx.beginPath();
-            ctx.arc(particle.x, particle.y, 2 * alpha, 0, Math.PI * 2);
+            ctx.arc(particle.x, particle.y, 3 * alpha, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
         });
         
-        // Demon aura/energy field
-        if (this.animationTime % 60 < 30) {
+        // Enhanced demon aura with pulsing energy
+        const pulseIntensity = Math.sin(this.animationTime * 0.05) * 0.5 + 0.5;
+        if (this.animationTime % 40 < 20) {
             ctx.save();
-            ctx.globalAlpha = 0.3;
-            ctx.strokeStyle = this.color;
-            ctx.lineWidth = 2;
-            ctx.setLineDash([5, 5]);
+            ctx.globalAlpha = 0.2 + pulseIntensity * 0.3;
+            ctx.strokeStyle = this.isCharging ? '#dc2626' : this.color;
+            ctx.lineWidth = 3;
+            ctx.setLineDash([8, 4]);
+            ctx.shadowColor = this.isCharging ? '#dc2626' : this.color;
+            ctx.shadowBlur = 15;
             ctx.beginPath();
-            ctx.arc(this.x, this.y, scaledRadius + 8, 0, Math.PI * 2);
+            ctx.arc(this.x, this.y, scaledRadius + 12 + pulseIntensity * 8, 0, Math.PI * 2);
             ctx.stroke();
             ctx.restore();
         }
@@ -1159,91 +1571,226 @@ class Wraith extends Enemy {
     
     renderBody(ctx) {
         const currentY = this.y + this.floatOffset;
+        const scaledRadius = this.radius * this.bodyScale;
         
-        // Wraith main body (wispy and elongated)
         ctx.save();
-        ctx.globalAlpha *= 0.8;
+        ctx.globalAlpha *= 0.9;
         
-        // Main ghostly form
-        const gradient = ctx.createRadialGradient(this.x, currentY, 0, this.x, currentY, this.radius);
-        gradient.addColorStop(0, this.frozen > 0 ? '#74c0fc' : this.burning > 0 ? '#ff6b6b' : '#94a3b8');
-        gradient.addColorStop(0.6, this.frozen > 0 ? '#0ea5e9' : this.burning > 0 ? '#dc2626' : this.color);
-        gradient.addColorStop(1, 'rgba(100, 116, 139, 0)');
+        // Wraith core with multiple layers
+        const layers = 3;
+        for (let layer = 0; layer < layers; layer++) {
+            const layerRadius = scaledRadius * (1 - layer * 0.2);
+            const layerAlpha = (layers - layer) / layers;
+            
+            const gradient = ctx.createRadialGradient(this.x, currentY, 0, this.x, currentY, layerRadius);
+            gradient.addColorStop(0, this.frozen > 0 ? `rgba(116, 192, 252, ${layerAlpha * 0.8})` : 
+                                    this.burning > 0 ? `rgba(239, 68, 68, ${layerAlpha * 0.8})` : 
+                                    `rgba(148, 163, 184, ${layerAlpha * 0.8})`);
+            gradient.addColorStop(0.7, this.frozen > 0 ? `rgba(14, 165, 233, ${layerAlpha * 0.5})` : 
+                                    this.burning > 0 ? `rgba(220, 38, 38, ${layerAlpha * 0.5})` : 
+                                    `rgba(100, 116, 139, ${layerAlpha * 0.5})`);
+            gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            
+            ctx.fillStyle = gradient;
+            ctx.beginPath();
+            ctx.ellipse(this.x, currentY, layerRadius, layerRadius * 0.8, 0, 0, Math.PI * 2);
+            ctx.fill();
+        }
         
-        ctx.fillStyle = gradient;
-        ctx.beginPath();
-        ctx.arc(this.x, currentY, this.radius, 0, Math.PI * 2);
-        ctx.fill();
-        
-        // Wispy tendrils
-        for (let i = 0; i < 4; i++) {
-            const angle = (Math.PI * 2 * i) / 4 + this.animationTime * 0.02;
-            const tendrilLength = this.radius + Math.sin(this.animationTime * 0.05 + i) * 5;
+        // Multiple wispy tendrils with varying lengths
+        for (let i = 0; i < 8; i++) {
+            const angle = (Math.PI * 2 * i) / 8 + this.animationTime * 0.015;
+            const tendrilLength = scaledRadius + Math.sin(this.animationTime * 0.04 + i) * 8;
+            const thickness = 3 - (i % 3);
             const endX = this.x + Math.cos(angle) * tendrilLength;
             const endY = currentY + Math.sin(angle) * tendrilLength;
             
-            ctx.strokeStyle = this.color;
-            ctx.lineWidth = 2;
-            ctx.globalAlpha *= 0.5;
+            // Gradient tendril
+            const tendrilGradient = ctx.createLinearGradient(this.x, currentY, endX, endY);
+            tendrilGradient.addColorStop(0, this.frozen > 0 ? '#64748b' : this.burning > 0 ? '#7f1d1d' : this.color);
+            tendrilGradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            
+            ctx.strokeStyle = tendrilGradient;
+            ctx.lineWidth = thickness;
+            ctx.lineCap = 'round';
+            ctx.globalAlpha = 0.6;
             ctx.beginPath();
             ctx.moveTo(this.x, currentY);
             ctx.quadraticCurveTo(
-                this.x + Math.cos(angle) * this.radius * 0.5,
-                currentY + Math.sin(angle) * this.radius * 0.5,
+                this.x + Math.cos(angle) * scaledRadius * 0.6,
+                currentY + Math.sin(angle) * scaledRadius * 0.6,
                 endX,
                 endY
             );
             ctx.stroke();
         }
         
-        // Wraith eyes (glowing hollow sockets)
+        // Wraith face area
+        const faceY = currentY - scaledRadius * 0.2;
+        
+        // Hollow eye sockets with depth
         ctx.globalAlpha = 1;
-        ctx.fillStyle = '#60a5fa';
-        ctx.shadowColor = '#60a5fa';
-        ctx.shadowBlur = 8;
         
-        // Left eye socket
-        ctx.beginPath();
-        ctx.arc(this.x - this.radius * 0.3, currentY - this.radius * 0.2, 3, 0, Math.PI * 2);
-        ctx.fill();
-        
-        // Right eye socket  
-        ctx.beginPath();
-        ctx.arc(this.x + this.radius * 0.3, currentY - this.radius * 0.2, 3, 0, Math.PI * 2);
-        ctx.fill();
-        
-        // Dark pupils in the glowing eyes
-        ctx.fillStyle = '#1e293b';
-        ctx.shadowBlur = 0;
-        ctx.beginPath();
-        ctx.arc(this.x - this.radius * 0.3, currentY - this.radius * 0.2, 1, 0, Math.PI * 2);
-        ctx.fill();
-        
-        ctx.beginPath();
-        ctx.arc(this.x + this.radius * 0.3, currentY - this.radius * 0.2, 1, 0, Math.PI * 2);
-        ctx.fill();
-        
-        // Wraith mouth (hollow void)
+        // Eye socket shadows
         ctx.fillStyle = '#000';
         ctx.shadowColor = '#000';
-        ctx.shadowBlur = 5;
+        ctx.shadowBlur = 8;
         ctx.beginPath();
-        ctx.ellipse(this.x, currentY + this.radius * 0.3, this.radius * 0.15, this.radius * 0.25, 0, 0, Math.PI * 2);
+        ctx.ellipse(this.x - scaledRadius * 0.3, faceY, 4, 6, 0, 0, Math.PI * 2);
         ctx.fill();
+        
+        ctx.beginPath();
+        ctx.ellipse(this.x + scaledRadius * 0.3, faceY, 4, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Glowing eye centers
+        const eyeGlow = ctx.createRadialGradient(this.x - scaledRadius * 0.3, faceY, 0, this.x - scaledRadius * 0.3, faceY, 5);
+        eyeGlow.addColorStop(0, '#ffffff');
+        eyeGlow.addColorStop(0.3, '#60a5fa');
+        eyeGlow.addColorStop(0.7, '#3b82f6');
+        eyeGlow.addColorStop(1, 'rgba(59, 130, 246, 0)');
+        
+        ctx.fillStyle = eyeGlow;
+        ctx.shadowColor = '#60a5fa';
+        ctx.shadowBlur = 12;
+        
+        // Left eye
+        ctx.beginPath();
+        ctx.arc(this.x - scaledRadius * 0.3, faceY, 3, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Right eye
+        ctx.beginPath();
+        ctx.arc(this.x + scaledRadius * 0.3, faceY, 3, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Floating pupils that track slightly
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#1e293b';
+        const pupilDrift = Math.sin(this.animationTime * 0.08) * 0.8;
+        
+        ctx.beginPath();
+        ctx.arc(this.x - scaledRadius * 0.3 + pupilDrift, faceY, 0.8, 0, Math.PI * 2);
+        ctx.fill();
+        
+        ctx.beginPath();
+        ctx.arc(this.x + scaledRadius * 0.3 - pupilDrift, faceY, 0.8, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Void mouth with swirling darkness
+        const mouthY = currentY + scaledRadius * 0.3;
+        const mouthSize = scaledRadius * 0.2;
+        
+        // Outer void
+        ctx.fillStyle = '#000';
+        ctx.shadowColor = '#1e293b';
+        ctx.shadowBlur = 6;
+        ctx.beginPath();
+        ctx.ellipse(this.x, mouthY, mouthSize, mouthSize * 1.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Inner swirl effect
+        ctx.strokeStyle = '#374151';
+        ctx.lineWidth = 1;
+        ctx.globalAlpha = 0.7;
+        for (let i = 0; i < 3; i++) {
+            const spiralAngle = this.animationTime * 0.1 + i * Math.PI * 0.67;
+            const spiralRadius = mouthSize * 0.6;
+            ctx.beginPath();
+            ctx.arc(this.x + Math.cos(spiralAngle) * spiralRadius * 0.3, 
+                   mouthY + Math.sin(spiralAngle) * spiralRadius * 0.3, 
+                   2, 0, Math.PI * 2);
+            ctx.stroke();
+        }
         
         ctx.restore();
         
-        // Ghostly aura that pulses
-        if (Math.sin(this.animationTime * 0.03) > 0.5) {
-            ctx.save();
-            ctx.globalAlpha = 0.2;
-            ctx.strokeStyle = '#94a3b8';
-            ctx.lineWidth = 1;
-            ctx.setLineDash([3, 3]);
+        // Ethereal arm-like extensions
+        ctx.save();
+        const armLength = scaledRadius * 1.8;
+        const armWave = Math.sin(this.animationTime * 0.06) * 0.3;
+        
+        // Left ghostly arm
+        ctx.translate(this.x - scaledRadius * 0.7, currentY);
+        ctx.rotate(this.facing * 0.4 + armWave);
+        
+        // Arm gradient
+        const armGradient = ctx.createLinearGradient(0, 0, armLength, 0);
+        armGradient.addColorStop(0, this.frozen > 0 ? 'rgba(100, 116, 139, 0.6)' : 
+                                    this.burning > 0 ? 'rgba(127, 29, 29, 0.6)' : 
+                                    'rgba(100, 116, 139, 0.6)');
+        armGradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        
+        ctx.fillStyle = armGradient;
+        ctx.beginPath();
+        ctx.ellipse(armLength * 0.5, 0, armLength * 0.5, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Ghostly claws
+        ctx.strokeStyle = this.frozen > 0 ? 'rgba(59, 130, 246, 0.7)' : 
+                           this.burning > 0 ? 'rgba(220, 38, 38, 0.7)' : 
+                           'rgba(148, 163, 184, 0.7)';
+        ctx.lineWidth = 2;
+        ctx.shadowColor = ctx.strokeStyle;
+        ctx.shadowBlur = 4;
+        
+        for (let i = 0; i < 5; i++) {
+            const clawAngle = -0.6 + i * 0.3;
+            const clawLength = 8 + i;
             ctx.beginPath();
-            ctx.arc(this.x, currentY, this.radius + 10, 0, Math.PI * 2);
+            ctx.moveTo(armLength, 0);
+            ctx.lineTo(
+                armLength + clawLength * Math.cos(clawAngle),
+                clawLength * Math.sin(clawAngle)
+            );
             ctx.stroke();
-            ctx.restore();
+        }
+        
+        ctx.restore();
+        
+        // Right ghostly arm
+        ctx.save();
+        ctx.translate(this.x + scaledRadius * 0.7, currentY);
+        ctx.rotate(this.facing * 0.4 - armWave);
+        
+        ctx.fillStyle = armGradient;
+        ctx.beginPath();
+        ctx.ellipse(armLength * 0.5, 0, armLength * 0.5, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Ghostly claws
+        for (let i = 0; i < 5; i++) {
+            const clawAngle = -0.6 + i * 0.3;
+            const clawLength = 8 + i;
+            ctx.beginPath();
+            ctx.moveTo(armLength, 0);
+            ctx.lineTo(
+                armLength + clawLength * Math.cos(clawAngle),
+                clawLength * Math.sin(clawAngle)
+            );
+            ctx.stroke();
+        }
+        
+        ctx.restore();
+        
+        // Enhanced ghostly aura with multiple rings
+        const pulsePhase = Math.sin(this.animationTime * 0.04);
+        for (let ring = 0; ring < 3; ring++) {
+            const ringPhase = pulsePhase + ring * Math.PI * 0.67;
+            if (Math.sin(ringPhase) > 0.3) {
+                ctx.save();
+                ctx.globalAlpha = (Math.sin(ringPhase) * 0.3) * (this.isPhasing ? 0.3 : 1);
+                ctx.strokeStyle = this.frozen > 0 ? '#3b82f6' : 
+                                 this.burning > 0 ? '#dc2626' : '#94a3b8';
+                ctx.lineWidth = 1 + ring;
+                ctx.setLineDash([4 + ring * 2, 2 + ring]);
+                ctx.shadowColor = ctx.strokeStyle;
+                ctx.shadowBlur = 8 + ring * 3;
+                ctx.beginPath();
+                ctx.arc(this.x, currentY, scaledRadius + 12 + ring * 6, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
         }
     }
 }
